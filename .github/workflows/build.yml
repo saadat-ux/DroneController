@@ -25,7 +25,7 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Install dependencies
+      - name: Install system dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -35,21 +35,12 @@ jobs:
             pkg-config \
             zlib1g-dev \
             libncurses5-dev \
+            libncursesw5-dev \
+            libtinfo5 \
             libffi-dev \
             libssl-dev \
             cmake \
             libltdl-dev
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android packages
-        run: |
-          yes | sdkmanager --licenses || true
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
 
       - name: Install Buildozer
         run: |
@@ -64,6 +55,7 @@ jobs:
           fi
 
           python - <<'PY'
+          import re
           from pathlib import Path
 
           p = Path("buildozer.spec")
@@ -80,10 +72,10 @@ jobs:
               "android.api": "35",
               "android.minapi": "23",
               "android.archs": "arm64-v8a",
+              "android.accept_sdk_license": "True",
           }
 
           for key, value in settings.items():
-              import re
               pattern = rf"(?m)^\s*#?\s*{re.escape(key)}\s*=.*$"
               replacement = f"{key} = {value}"
               if re.search(pattern, s):
