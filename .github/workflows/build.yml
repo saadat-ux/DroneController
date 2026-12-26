@@ -25,7 +25,7 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Install system dependencies
+      - name: Install dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -37,12 +37,16 @@ jobs:
             libncurses5-dev \
             libffi-dev \
             libssl-dev \
-            cmake
+            cmake \
+            libltdl-dev
 
-      - name: Install Android SDK
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android packages
         run: |
-          yes | sudo sdkmanager --licenses || true
-          sudo sdkmanager \
+          yes | sdkmanager --licenses || true
+          sdkmanager --install \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
@@ -50,15 +54,54 @@ jobs:
       - name: Install Buildozer
         run: |
           python -m pip install --upgrade pip setuptools wheel
-          pip install cython==0.29.36
+          pip install Cython==0.29.36
           pip install buildozer==1.5.0
+
+      - name: Prepare Buildozer
+        run: |
+          if [ ! -f buildozer.spec ]; then
+            buildozer init
+          fi
+
+          python - <<'PY'
+          from pathlib import Path
+
+          p = Path("buildozer.spec")
+          s = p.read_text()
+
+          settings = {
+              "title": "DroneController",
+              "package.name": "dronecontroller",
+              "package.domain": "org.saadat",
+              "source.include_exts": "py,png,jpg,kv,atlas",
+              "requirements": "python3,kivy",
+              "orientation": "landscape",
+              "fullscreen": "0",
+              "android.api": "35",
+              "android.minapi": "23",
+              "android.archs": "arm64-v8a",
+          }
+
+          for key, value in settings.items():
+              import re
+              pattern = rf"(?m)^\s*#?\s*{re.escape(key)}\s*=.*$"
+              replacement = f"{key} = {value}"
+              if re.search(pattern, s):
+                  s = re.sub(pattern, replacement, s, count=1)
+              else:
+                  s += f"\n{replacement}\n"
+
+          p.write_text(s)
+          PY
 
       - name: Build APK
         run: |
-          buildozer android debug
+          buildozer -v android debug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: DroneController-APK
           path: bin/*.apk
+          if-no-files-found: error
+          retention-days: 7
